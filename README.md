@@ -17,7 +17,7 @@ npm run build    # outputs to dist/
 npm run preview  # serve the built bundle
 ```
 
-Controls: **←/→** or **A/D** (or hold the left/right half of the screen) to slide, **Space** or tap to start. **S** / **H** switch Shapes (Circles/Mixed) and Speed (Normal/Hyper) on the menu; **M** mutes.
+Controls: **←/→** or **A/D** (or hold the left/right half of the screen) to slide, **Space** or tap to start. **S** / **H** switch Shapes (Circles/Mixed) and Speed (Normal/Hyper) on the menu; **M** mutes. After a crash: **C** continue (watch an ad, 3 per run), **Space** restart, **Esc** main menu.
 
 ## Make it yours
 

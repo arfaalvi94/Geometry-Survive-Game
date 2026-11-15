@@ -73,6 +73,11 @@ export const CONFIG = {
   tierSeconds: 15, // palette shifts every this many seconds of a run
   tierBlend: 1.2, // s, crossfade between palettes
 
+  // --- Continue (game-over popup) ------------------------------------------
+  continuesPerRun: 3, // each one is unlocked by watching a rewarded ad
+  continueInvuln: 1.0, // s of invulnerability after continuing
+  adPlaceholderSeconds: 5, // length of the simulated ad (see src/ads.ts)
+
   // --- Audio (generated with Web Audio; no files) --------------------------
   bpmBase: 110,
   bpmMax: 150,

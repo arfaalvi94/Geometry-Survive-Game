@@ -21,8 +21,9 @@ export class Player {
   }
 
   /** Draw in field space (Game has already translated/rotated the context).
-   *  `glow` (0..1) is the near-miss highlight. */
-  draw(ctx: CanvasRenderingContext2D, glow: number): void {
+   *  `glow` (0..1) is the near-miss highlight; `alpha` dims the dot (used to
+   *  blink it while invulnerable after a continue). */
+  draw(ctx: CanvasRenderingContext2D, glow: number, alpha = 1): void {
     const r = CONFIG.playerDotRadius;
 
     // Trail: shrinking, fading dots along the recent path.
@@ -51,9 +52,11 @@ export class Player {
       ctx.globalAlpha = 1;
     }
 
+    ctx.globalAlpha = alpha;
     ctx.fillStyle = CONFIG.colors.player;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, TAU);
     ctx.fill();
+    ctx.globalAlpha = 1;
   }
 }

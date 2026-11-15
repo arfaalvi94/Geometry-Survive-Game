@@ -43,6 +43,11 @@ far from center).
 - **Modes**: two axes, Shapes (`circles`/`mixed`) × Speed (`normal`/`hyper`),
   each with its own best-time key `orbit.best.<shapes>.<speed>`. The legacy
   `orbit.best` is migrated to mixed/normal once.
+- **Game over** opens a popup: **Continue** (watch a rewarded ad; up to
+  `continuesPerRun` = 3 per run; clears the field, resumes at the same time with
+  `continueInvuln` s of invulnerability, dot blinks), **Restart** (Space), and
+  **Main menu** (Esc). Popup actions wait `RESTART_LOCK` after death. Best time
+  counts the whole run including continues. Modes change on the main menu only.
 - **Audio** is synthesized live (Web Audio, no files). A lookahead scheduler
   plays kick/bass/hat on the audio clock; the field pulse reads
   `beatEnvelope()` so visuals hit on the kick. Tempo follows difficulty. Audio
@@ -59,6 +64,7 @@ far from center).
 | `src/obstacle.ts` | One shrinking shape: `update`, swept `step` (hit / near miss), `draw`. |
 | `src/player.ts` | The sliding dot, its trail and near-miss glow. |
 | `src/audio.ts` | Synth-pulse music + SFX (Web Audio), mute persistence, beat envelope. |
+| `src/ads.ts` | Rewarded-ad interface (`RewardedAdProvider`) used by Continue. Ships a **placeholder** provider (countdown card); swap in a real network there. |
 | `src/input.ts` | Keys (←/→, A/D, Space/Enter, S, H, M) and hold-left/right-half touch/mouse steering. |
 | `src/geometry.ts` | Polar math: `polygonEdgeRadius`, `angleInGap`, `distToGaps`, `normalizeAngle`, `mixHex`, `clamp`, `lerp`. |
 | `src/config.ts` | **All tuning** (speeds, sizes, ramp, fairness, juice, audio, palette tiers), shape pools and speed-mode multipliers. Balance here first. |

@@ -83,6 +83,17 @@ export class Spawner {
     this.last = { gaps: [{ start: normalizeAngle(playerAngle), span: 0 }], clearTime: 0 };
   }
 
+  /**
+   * Continue after a death: the field has been cleared, so drop any queued
+   * pattern and treat the player's current angle as the "previous gap".
+   */
+  resume(playerAngle: number, elapsed: number): void {
+    this.queue.length = 0;
+    this.timer = 0;
+    this.anchor = playerAngle;
+    this.last = { gaps: [{ start: normalizeAngle(playerAngle), span: 0 }], clearTime: elapsed };
+  }
+
   update(dt: number, c: SpawnContext): WallSpec[] {
     const out: WallSpec[] = [];
     this.timer -= dt;

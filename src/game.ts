@@ -6,8 +6,10 @@ import { Player } from './player';
 import { Obstacle } from './obstacle';
 import { Spawner } from './spawner';
 import { AudioEngine } from './audio';
+import { ads } from './ads';
 
-type State = 'menu' | 'playing' | 'dead';
+/** 'ad' = a rewarded ad is showing for a continue; the run is paused. */
+type State = 'menu' | 'playing' | 'dead' | 'ad';
 
 // localStorage can throw (private mode, sandboxed iframes): never let it break play.
 function load(key: string): string | null {
@@ -59,6 +61,9 @@ export class Game {
   private fieldAngle = 0;
   private sinceDeath = 0;
   private beatClock = 0; // fallback beat phase when audio is unavailable
+  private continuesLeft = 0;
+  private invuln = 0; // s of invulnerability left after a continue
+  private newBest = false; // the run that just ended beat the previous best
 
   // Juice timers (seconds remaining).
   private flash = 0;
@@ -78,6 +83,15 @@ export class Game {
   private muteBtn: HTMLElement;
   private modeButtons: HTMLButtonElement[];
 
+  // Game-over popup DOM.
+  private popup: HTMLElement;
+  private popupCard: HTMLElement;
+  private goTime: HTMLElement;
+  private goBest: HTMLElement;
+  private goNote: HTMLElement;
+  private btnContinue: HTMLButtonElement;
+  private continueSub: HTMLElement;
+
   constructor(private canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not supported in this browser.');
@@ -89,22 +103,40 @@ export class Game {
     this.bestEl = document.getElementById('best')!;
     this.muteBtn = document.getElementById('mute')!;
     this.modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('#modes button'));
+    this.popup = document.getElementById('gameover')!;
+    this.popupCard = this.popup.querySelector('.card')!;
+    this.goTime = document.getElementById('go-time')!;
+    this.goBest = document.getElementById('go-best')!;
+    this.goNote = document.getElementById('go-note')!;
+    this.btnContinue = document.getElementById('btn-continue') as HTMLButtonElement;
+    this.continueSub = document.getElementById('continue-sub')!;
 
     this.loadMode();
 
     this.input.onStart = () => this.onStartPressed();
+    this.input.onContinue = () => void this.continueRun();
+    this.input.onBack = () => this.goToMenu();
     this.input.onToggleShapes = () =>
       this.setMode({ shapes: this.mode.shapes === 'circles' ? 'mixed' : 'circles' });
     this.input.onToggleSpeed = () => this.setMode({ speed: this.mode.speed === 'hyper' ? 'normal' : 'hyper' });
     this.input.onToggleMute = () => this.toggleMute();
 
     // Listen on window, not the canvas: the #overlay div sits on top of the
-    // canvas on the menu/dead screens and would swallow canvas clicks.
-    window.addEventListener('pointerdown', () => this.onStartPressed());
+    // canvas on the menu screen and would swallow canvas clicks. Taps only
+    // start from the menu; on game over the popup's buttons decide.
+    window.addEventListener('pointerdown', () => {
+      this.audio.unlock(); // any gesture may unlock audio
+      if (this.state === 'menu') this.start();
+    });
     window.addEventListener('resize', () => this.resize());
 
     // UI buttons must not start the game or steer the dot.
     const stop = (e: Event) => e.stopPropagation();
+    this.popup.addEventListener('pointerdown', stop);
+    this.btnContinue.addEventListener('click', () => void this.continueRun());
+    document.getElementById('btn-restart')!.addEventListener('click', () => this.restart());
+    document.getElementById('btn-menu')!.addEventListener('click', () => this.goToMenu());
+    document.getElementById('ad')!.addEventListener('pointerdown', stop);
     for (const b of this.modeButtons) {
       b.addEventListener('pointerdown', stop);
       b.addEventListener('click', () => {
@@ -141,7 +173,7 @@ export class Game {
   }
 
   private setMode(change: Partial<Mode>): void {
-    if (this.state === 'playing') return;
+    if (this.state !== 'menu') return; // modes are chosen on the main menu only
     this.mode = { ...this.mode, ...change };
     save('orbit.mode', JSON.stringify(this.mode));
     this.best = this.bestFor(this.mode);
@@ -186,13 +218,68 @@ export class Game {
   }
 
   // --- State transitions ----------------------------------------------------
+  /** Space / Enter: start from the menu, or Restart from the game-over popup. */
   private onStartPressed(): void {
     this.audio.unlock(); // any gesture may unlock audio
-    if (this.state === 'menu' || (this.state === 'dead' && this.sinceDeath >= RESTART_LOCK)) this.start();
+    if (this.state === 'menu') this.start();
+    else this.restart();
+  }
+
+  /** Popup actions are ignored for a moment after death so a mashed key or
+   *  stray tap from the run can't pick one by accident. */
+  private popupReady(): boolean {
+    return this.state === 'dead' && this.sinceDeath >= RESTART_LOCK;
+  }
+
+  private restart(): void {
+    if (this.popupReady()) this.start();
+  }
+
+  private goToMenu(): void {
+    if (!this.popupReady()) return;
+    // Clear the frozen field so the menu shows just the spinning hub.
+    this.obstacles.length = 0;
+    this.elapsed = 0;
+    this.player.reset();
+    this.showMenu();
+  }
+
+  /** Watch a rewarded ad; if it completes, resume the run where it ended. */
+  private async continueRun(): Promise<void> {
+    if (!this.popupReady() || this.continuesLeft <= 0) return;
+    this.state = 'ad';
+    this.popup.hidden = true;
+    let result: Awaited<ReturnType<typeof ads.show>>;
+    try {
+      result = await ads.show();
+    } catch {
+      result = 'unavailable';
+    }
+    if (result === 'rewarded') {
+      this.continuesLeft--;
+      this.resume();
+      return;
+    }
+    // No reward: back to the popup with a short explanation.
+    this.state = 'dead';
+    this.showPopup(result === 'skipped' ? 'Ad closed early, no continue.' : 'No ad available right now.');
+  }
+
+  private resume(): void {
+    this.obstacles.length = 0; // clear the field so the restart point is fair
+    this.spawner.resume(this.player.angle, this.elapsed);
+    this.invuln = CONFIG.continueInvuln;
+    this.flash = this.shake = 0;
+    this.state = 'playing';
+    this.popup.hidden = true;
+    this.audio.unlock();
+    this.audio.startMusic();
+    this.audio.sfxStart();
   }
 
   private showMenu(): void {
     this.state = 'menu';
+    this.popup.hidden = true;
     this.overlay.style.display = 'flex';
     this.titleEl.textContent = 'ORBIT';
     this.msgEl.innerHTML =
@@ -201,15 +288,23 @@ export class Game {
     this.syncOverlay();
   }
 
-  private showDead(): void {
-    this.state = 'dead';
-    this.overlay.style.display = 'flex';
-    this.titleEl.textContent = 'You drifted';
-    this.msgEl.innerHTML = `Lasted ${this.elapsed.toFixed(2)}s.<br>Space or tap to try again.`;
-    this.syncOverlay();
+  private showPopup(note = ''): void {
+    this.overlay.style.display = 'none';
+    this.goTime.innerHTML = `${this.elapsed.toFixed(2)}<small>s</small>`;
+    this.goBest.textContent =
+      this.newBest ? `New best! · ${modeLabel(this.mode)}` : `Best ${this.best.toFixed(2)}s · ${modeLabel(this.mode)}`;
+    this.goNote.textContent = note;
+    const left = this.continuesLeft;
+    this.btnContinue.disabled = left <= 0;
+    this.continueSub.textContent = left > 0 ? `Watch an ad · ${left} left` : 'No continues left this run';
+    this.popup.hidden = false;
+    this.popupCard.focus({ preventScroll: true }); // Tab moves into the buttons
   }
 
   private start(): void {
+    this.popup.hidden = true;
+    this.continuesLeft = CONFIG.continuesPerRun;
+    this.invuln = 0;
     this.obstacles.length = 0;
     this.elapsed = 0;
     this.fieldAngle = 0;
@@ -230,11 +325,14 @@ export class Game {
     this.sinceDeath = 0;
     this.audio.sfxDeath();
     this.audio.stopMusic();
-    if (this.elapsed > this.best) {
+    // A run's time includes any continues; best time counts the whole run.
+    this.newBest = this.elapsed > this.best;
+    if (this.newBest) {
       this.best = this.elapsed;
       save(bestKey(this.mode), String(this.best));
     }
-    this.showDead();
+    this.state = 'dead';
+    this.showPopup();
   }
 
   // --- Simulation -----------------------------------------------------------
@@ -255,6 +353,7 @@ export class Game {
     if (this.flash > 0) this.flash -= dt;
     if (this.shake > 0) this.shake -= dt;
     if (this.nearGlow > 0) this.nearGlow -= dt;
+    if (this.invuln > 0 && this.state === 'playing') this.invuln -= dt;
 
     if (this.state !== 'playing') {
       this.sinceDeath += dt;
@@ -288,10 +387,11 @@ export class Game {
     for (const o of this.obstacles) {
       const ev = o.step(this.player.angle, this.player.orbit);
       if (ev === 'hit') {
+        if (this.invuln > 0) continue; // just continued: walls pass through
         this.die();
         return;
       }
-      if (ev === 'near') {
+      if (ev === 'near' && this.invuln <= 0) {
         this.nearGlow = CONFIG.nearMissGlow;
         this.audio.sfxNearMiss();
       }
@@ -329,7 +429,9 @@ export class Game {
     this.drawWedges(ctx);
     for (const o of this.obstacles) o.draw(ctx);
     this.drawHub(ctx);
-    this.player.draw(ctx, clamp(this.nearGlow / CONFIG.nearMissGlow, 0, 1));
+    // Soft blink (about 4 Hz, never fully hidden) while invulnerable.
+    const blink = this.invuln > 0 ? 0.55 + 0.45 * Math.cos(this.invuln * Math.PI * 8) : 1;
+    this.player.draw(ctx, clamp(this.nearGlow / CONFIG.nearMissGlow, 0, 1), blink);
     ctx.restore();
 
     if (this.flash > 0) {

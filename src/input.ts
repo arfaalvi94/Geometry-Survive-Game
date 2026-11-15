@@ -15,6 +15,8 @@ export class Input {
   onToggleShapes: (() => void) | null = null;
   onToggleSpeed: (() => void) | null = null;
   onToggleMute: (() => void) | null = null;
+  onContinue: (() => void) | null = null;
+  onBack: (() => void) | null = null;
 
   constructor(target: Window = window) {
     target.addEventListener('keydown', (e) => this.key(e, true));
@@ -42,6 +44,8 @@ export class Input {
   }
 
   private key(e: KeyboardEvent, down: boolean): void {
+    // A focused button handles its own Space/Enter; don't also fire game actions.
+    if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLButtonElement) return;
     switch (e.code) {
       case 'ArrowLeft':
       case 'KeyA':
@@ -66,6 +70,12 @@ export class Input {
         break;
       case 'KeyM':
         if (down && !e.repeat) this.onToggleMute?.();
+        break;
+      case 'KeyC':
+        if (down && !e.repeat) this.onContinue?.();
+        break;
+      case 'Escape':
+        if (down && !e.repeat) this.onBack?.();
         break;
     }
   }
