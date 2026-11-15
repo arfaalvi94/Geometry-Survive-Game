@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Source zip of Claude Code Game Studios (the parts this game uses live in .claude/)
+Claude-Code-Game-Studios-main.zip
+
+# Logs and OS/editor clutter
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Local env files
+.env
+.env.*
+
+# Local Claude Code settings (per-user)
+.claude/settings.local.json
