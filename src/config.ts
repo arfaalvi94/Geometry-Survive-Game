@@ -48,7 +48,7 @@ export const SPEED_MODES: Record<SpeedMode, SpeedTuning> = {
     playerSpeedMul: 1, difficultyFloor: 0, spinFlipEvery: 0,
   },
   superhyper: {
-    shrinkMul: 1.75, spawnMul: 0.65, gapMul: 0.85, spinMul: 2.2, rampSeconds: 30, bpmBonus: 24,
+    shrinkMul: 1.575, spawnMul: 0.65, gapMul: 0.85, spinMul: 2.2, rampSeconds: 30, bpmBonus: 24,
     playerSpeedMul: 1.1, difficultyFloor: 0.3, spinFlipEvery: 6,
   },
 };
