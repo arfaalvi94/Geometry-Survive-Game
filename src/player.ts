@@ -13,8 +13,9 @@ export class Player {
     this.trail.length = 0;
   }
 
-  update(dt: number, dir: number): void {
-    this.angle += dir * CONFIG.playerSpeed * dt;
+  /** `speedMul` comes from the speed mode (Super Hyper slides a bit faster). */
+  update(dt: number, dir: number, speedMul = 1): void {
+    this.angle += dir * CONFIG.playerSpeed * speedMul * dt;
     this.angle %= TAU;
     this.trail.push(this.angle);
     if (this.trail.length > CONFIG.trailSamples) this.trail.shift();

@@ -4,7 +4,16 @@ export type ShapeSides = 0 | 3 | 4 | 5 | 6;
 // --- Modes -----------------------------------------------------------------
 // Two independent axes; every combination keeps its own best time.
 export type ShapeSet = 'circles' | 'mixed';
-export type SpeedMode = 'normal' | 'hyper';
+export type SpeedMode = 'normal' | 'hyper' | 'superhyper';
+
+/** Order the Speed toggle cycles through (H key) and the menu shows. */
+export const SPEED_ORDER: SpeedMode[] = ['normal', 'hyper', 'superhyper'];
+
+export const SPEED_LABELS: Record<SpeedMode, string> = {
+  normal: 'Normal',
+  hyper: 'Hyper',
+  superhyper: 'Super Hyper',
+};
 
 export interface Mode {
   shapes: ShapeSet;
@@ -16,13 +25,32 @@ export const SHAPE_POOLS: Record<ShapeSet, ShapeSides[]> = {
   mixed: [0, 3, 4, 5, 6],
 };
 
+export interface SpeedTuning {
+  shrinkMul: number; // wall inward speed
+  spawnMul: number; // time between walls (lower = more walls)
+  gapMul: number; // gap width
+  spinMul: number; // field rotation speed
+  rampSeconds: number; // time from the run's starting difficulty to full difficulty
+  bpmBonus: number; // added to the soundtrack tempo
+  playerSpeedMul: number; // dot slide speed (fairness uses it too)
+  difficultyFloor: number; // 0..1 difficulty a run starts at
+  spinFlipEvery: number; // s between field spin reversals (0 = never)
+}
+
 /** Multipliers applied on top of the base tuning below. Normal = 1s. */
-export const SPEED_MODES: Record<
-  SpeedMode,
-  { shrinkMul: number; spawnMul: number; gapMul: number; spinMul: number; rampSeconds: number; bpmBonus: number }
-> = {
-  normal: { shrinkMul: 1, spawnMul: 1, gapMul: 1, spinMul: 1, rampSeconds: 60, bpmBonus: 0 },
-  hyper: { shrinkMul: 1.35, spawnMul: 0.8, gapMul: 0.9, spinMul: 1.5, rampSeconds: 40, bpmBonus: 12 },
+export const SPEED_MODES: Record<SpeedMode, SpeedTuning> = {
+  normal: {
+    shrinkMul: 1, spawnMul: 1, gapMul: 1, spinMul: 1, rampSeconds: 60, bpmBonus: 0,
+    playerSpeedMul: 1, difficultyFloor: 0, spinFlipEvery: 0,
+  },
+  hyper: {
+    shrinkMul: 1.35, spawnMul: 0.8, gapMul: 0.9, spinMul: 1.5, rampSeconds: 40, bpmBonus: 12,
+    playerSpeedMul: 1, difficultyFloor: 0, spinFlipEvery: 0,
+  },
+  superhyper: {
+    shrinkMul: 1.75, spawnMul: 0.65, gapMul: 0.85, spinMul: 2.2, rampSeconds: 30, bpmBonus: 24,
+    playerSpeedMul: 1.1, difficultyFloor: 0.3, spinFlipEvery: 6,
+  },
 };
 
 /**
@@ -64,6 +92,7 @@ export const CONFIG = {
   bgSectors: 6, // alternating background wedges
   fieldSpin: 0.35, // radians/s baseline rotation of the whole field
   menuSpin: 0.5, // radians/s idle rotation on the menu / game-over screens
+  spinFlipEase: 2.5, // how quickly a spin reversal eases in (1/s); see spinFlipEvery
   pulseAmount: 0.022, // field scale kick on each beat
 
   // --- Juice (kept moderate: safe without a reduce-motion setting) ---------

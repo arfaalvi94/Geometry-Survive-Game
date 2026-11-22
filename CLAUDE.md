@@ -40,9 +40,12 @@ far from center).
   previous wall clearing and the next arriving, × `reachMargin`). Timing is
   conservative for polygons: edge midpoints arrive early (1/cos(π/n)), vertices
   clear last. `spawner.stats` counts adjusted/unreachable walls.
-- **Modes**: two axes, Shapes (`circles`/`mixed`) × Speed (`normal`/`hyper`),
+- **Modes**: two axes, Shapes (`circles`/`mixed`) × Speed (`normal`/`hyper`/`superhyper`),
   each with its own best-time key `orbit.best.<shapes>.<speed>`. The legacy
-  `orbit.best` is migrated to mixed/normal once.
+  `orbit.best` is migrated to mixed/normal once. Each speed is a `SpeedTuning`
+  row in `SPEED_MODES`; Super Hyper adds a dot-speed boost (`playerSpeedMul`,
+  also used by fairness), a difficulty head start (`difficultyFloor`) and
+  eased field spin reversals (`spinFlipEvery`, `spinFlipEase`).
 - **Game over** opens a popup: **Continue** (watch a rewarded ad; up to
   `continuesPerRun` = 3 per run; clears the field, resumes at the same time with
   `continueInvuln` s of invulnerability, dot blinks), **Restart** (Space), and

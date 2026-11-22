@@ -70,6 +70,11 @@
       }
       .seg button + button { border-left: 1px solid rgba(232, 236, 255, 0.3); }
       .seg button[aria-pressed="true"] { background: var(--accent); color: #14121f; }
+      /* Super Hyper gets a hot accent so the hardest level reads as special. */
+      .seg button[data-speed="superhyper"][aria-pressed="true"] { background: #ff3b6b; color: #fff; }
+      @media (max-width: 440px) {
+        .seg button { min-width: 0; padding: 0 12px; font-size: 14px; }
+      }
       .seg button:focus-visible, #mute:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
       /* Game-over popup. */
@@ -128,7 +133,7 @@
       #mute[aria-pressed="true"] .on { display: none; }
       #mute[aria-pressed="true"] .off { display: block; }
     </style>
-    <script type="module" crossorigin src="./assets/index-WtWpF-ls.js"></script>
+    <script type="module" crossorigin src="./assets/index-DnnQtL0p.js"></script>
   </head>
   <body>
     <canvas id="game"></canvas>
@@ -151,6 +156,7 @@
           <div class="seg" role="group" aria-label="Speed">
             <button type="button" data-speed="normal">Normal</button>
             <button type="button" data-speed="hyper">Hyper</button>
+            <button type="button" data-speed="superhyper">Super Hyper</button>
           </div>
         </div>
       </div>

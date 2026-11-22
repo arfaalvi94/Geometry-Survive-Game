@@ -1,5 +1,5 @@
-import { CONFIG, SPEED_MODES } from './config';
-import type { Mode } from './config';
+import { CONFIG, SPEED_MODES, SPEED_ORDER, SPEED_LABELS } from './config';
+import type { Mode, SpeedMode } from './config';
 import { TAU, clamp, mixHex } from './geometry';
 import { Input } from './input';
 import { Player } from './player';
@@ -28,8 +28,16 @@ function save(key: string, value: string): void {
 }
 
 const bestKey = (m: Mode) => `orbit.best.${m.shapes}.${m.speed}`;
-const modeLabel = (m: Mode) =>
-  `${m.shapes === 'circles' ? 'Circles' : 'Mixed'} · ${m.speed === 'hyper' ? 'Hyper' : 'Normal'}`;
+const modeLabel = (m: Mode) => `${m.shapes === 'circles' ? 'Circles' : 'Mixed'} · ${SPEED_LABELS[m.speed]}`;
+
+/**
+ * After a mouse/touch click, drop focus from the button so Space/Enter go back
+ * to the game (start/restart) instead of re-activating the button. Keyboard
+ * activation (detail === 0) keeps focus for keyboard navigation.
+ */
+function releaseMouseFocus(e: Event, el: HTMLElement): void {
+  if ((e as MouseEvent).detail > 0) el.blur();
+}
 
 /** Seconds after death before a tap/key can restart (stops accidental retries). */
 const RESTART_LOCK = 0.45;
@@ -64,6 +72,10 @@ export class Game {
   private continuesLeft = 0;
   private invuln = 0; // s of invulnerability left after a continue
   private newBest = false; // the run that just ended beat the previous best
+  // Field spin direction: target is +1/-1, vel eases toward it (spin reversals).
+  private spinTarget = 1;
+  private spinVel = 1;
+  private nextSpinFlip = 0;
 
   // Juice timers (seconds remaining).
   private flash = 0;
@@ -118,7 +130,9 @@ export class Game {
     this.input.onBack = () => this.goToMenu();
     this.input.onToggleShapes = () =>
       this.setMode({ shapes: this.mode.shapes === 'circles' ? 'mixed' : 'circles' });
-    this.input.onToggleSpeed = () => this.setMode({ speed: this.mode.speed === 'hyper' ? 'normal' : 'hyper' });
+    // H cycles Normal -> Hyper -> Super Hyper -> Normal.
+    this.input.onToggleSpeed = () =>
+      this.setMode({ speed: SPEED_ORDER[(SPEED_ORDER.indexOf(this.mode.speed) + 1) % SPEED_ORDER.length] });
     this.input.onToggleMute = () => this.toggleMute();
 
     // Listen on window, not the canvas: the #overlay div sits on top of the
@@ -139,13 +153,17 @@ export class Game {
     document.getElementById('ad')!.addEventListener('pointerdown', stop);
     for (const b of this.modeButtons) {
       b.addEventListener('pointerdown', stop);
-      b.addEventListener('click', () => {
+      b.addEventListener('click', (e) => {
         if (b.dataset.shapes) this.setMode({ shapes: b.dataset.shapes as Mode['shapes'] });
         if (b.dataset.speed) this.setMode({ speed: b.dataset.speed as Mode['speed'] });
+        releaseMouseFocus(e, b);
       });
     }
     this.muteBtn.addEventListener('pointerdown', stop);
-    this.muteBtn.addEventListener('click', () => this.toggleMute());
+    this.muteBtn.addEventListener('click', (e) => {
+      this.toggleMute();
+      releaseMouseFocus(e, this.muteBtn);
+    });
     this.syncMuteButton();
 
     this.resize();
@@ -157,7 +175,7 @@ export class Game {
     try {
       const saved = JSON.parse(load('orbit.mode') ?? 'null') as Partial<Mode> | null;
       if (saved?.shapes === 'circles' || saved?.shapes === 'mixed') this.mode.shapes = saved.shapes;
-      if (saved?.speed === 'normal' || saved?.speed === 'hyper') this.mode.speed = saved.speed;
+      if (saved?.speed && SPEED_ORDER.includes(saved.speed as SpeedMode)) this.mode.speed = saved.speed;
     } catch {
       /* corrupt value: keep defaults */
     }
@@ -316,7 +334,9 @@ export class Game {
     this.spawner.reset(this.player.angle);
     this.state = 'playing';
     this.overlay.style.display = 'none';
-    this.audio.setTempo(0, SPEED_MODES[this.mode.speed].bpmBonus);
+    this.spinTarget = this.spinVel = 1;
+    this.nextSpinFlip = SPEED_MODES[this.mode.speed].spinFlipEvery;
+    this.audio.setTempo(this.difficulty(), SPEED_MODES[this.mode.speed].bpmBonus);
     this.audio.startMusic();
     this.audio.sfxStart();
   }
@@ -340,7 +360,8 @@ export class Game {
   // --- Simulation -----------------------------------------------------------
   /** 0 at the start of a run, 1 at full difficulty. */
   private difficulty(): number {
-    return clamp(this.elapsed / SPEED_MODES[this.mode.speed].rampSeconds, 0, 1);
+    const s = SPEED_MODES[this.mode.speed];
+    return s.difficultyFloor + (1 - s.difficultyFloor) * clamp(this.elapsed / s.rampSeconds, 0, 1);
   }
 
   /** Current palette tier and how far (0..1) the crossfade into it has gone. */
@@ -366,10 +387,17 @@ export class Game {
     const speed = SPEED_MODES[this.mode.speed];
     const d = this.difficulty();
     this.elapsed += dt;
-    this.fieldAngle += CONFIG.fieldSpin * speed.spinMul * dt;
+    // Spin reversals (Super Hyper): flip the target direction on a timer and
+    // ease the actual spin toward it, so the field slows, stops, and turns back.
+    if (speed.spinFlipEvery > 0 && this.elapsed >= this.nextSpinFlip) {
+      this.spinTarget = -this.spinTarget;
+      this.nextSpinFlip += speed.spinFlipEvery;
+    }
+    this.spinVel += (this.spinTarget - this.spinVel) * Math.min(1, CONFIG.spinFlipEase * dt);
+    this.fieldAngle += CONFIG.fieldSpin * speed.spinMul * this.spinVel * dt;
     this.audio.setTempo(d, speed.bpmBonus);
     this.beatClock += (dt * this.audio.tempo) / 60;
-    this.player.update(dt, this.input.direction());
+    this.player.update(dt, this.input.direction(), speed.playerSpeedMul);
 
     const specs = this.spawner.update(dt, {
       elapsed: this.elapsed,

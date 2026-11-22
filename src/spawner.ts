@@ -146,7 +146,7 @@ export class Spawner {
     const clear = c.elapsed + (c.spawnR - (c.orbit - HALF_BAND)) / shrink;
 
     const window = Math.max(0, arrive - this.last.clearTime);
-    const reach = window * CONFIG.playerSpeed * CONFIG.reachMargin;
+    const reach = window * CONFIG.playerSpeed * speed.playerSpeedMul * CONFIG.reachMargin;
     gaps = this.makeReachable(this.last.gaps, gaps, reach, c.orbit);
 
     this.anchor = gaps[0].start + gaps[0].span / 2;
