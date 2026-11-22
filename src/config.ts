@@ -31,12 +31,16 @@ export const SPEED_MODES: Record<
  */
 export const CONFIG = {
   // --- Player -------------------------------------------------------------
-  playerSpeed: 3.9, // radians per second
+  playerSpeed: 4.5, // radians per second
   playerDotRadius: 7, // px
   playerOrbitFactor: 1.8, // player ring radius = hubRadius * this
 
   // --- Hub / field sizing (fractions of the shorter viewport edge) --------
   hubFactor: 0.05,
+  // Camera zoom for the whole field (< 1 = zoomed out). Walls still enter from
+  // the screen corners, so zooming out gives them a longer visible approach
+  // before they reach the dot. Collision and tuning are in unzoomed field px.
+  zoom: 0.75,
 
   // --- Obstacles ----------------------------------------------------------
   wallThickness: 16, // px, stroke width of each shape
@@ -50,9 +54,9 @@ export const CONFIG = {
   // --- Fairness -----------------------------------------------------------
   // Fraction of the theoretical slide distance a gap may demand. Lower = more
   // forgiving (leaves room for human reaction time). Tuned with playerSpeed:
-  // 3.9 * 0.65 keeps gap jumps the same as before the dot was sped up, so the
-  // extra speed is pure slack for the player.
-  reachMargin: 0.65,
+  // keep playerSpeed * reachMargin at about 2.5 so gap jumps stay the same
+  // when the dot is sped up, and the extra speed is pure slack for the player.
+  reachMargin: 0.56,
   // Pause between patterns, as a multiple of the current spawn interval.
   patternRest: 1.25,
 

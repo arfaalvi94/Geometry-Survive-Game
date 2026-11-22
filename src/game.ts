@@ -214,7 +214,9 @@ export class Game {
     this.hubR = this.unit * CONFIG.hubFactor;
     this.player.orbit = this.hubR * CONFIG.playerOrbitFactor;
     // Spawn just off the far corner so shapes enter from beyond the screen.
-    this.spawnR = Math.hypot(this.w, this.h) / 2 + CONFIG.wallThickness;
+    // The field is drawn scaled by `zoom`, so the corner is farther out in
+    // field units when zoomed out.
+    this.spawnR = Math.hypot(this.w, this.h) / 2 / CONFIG.zoom + CONFIG.wallThickness;
   }
 
   // --- State transitions ----------------------------------------------------
@@ -422,8 +424,8 @@ export class Game {
 
     ctx.save();
     ctx.translate(this.cx + sx, this.cy + sy);
-    const pulse = 1 + this.beat() * CONFIG.pulseAmount;
-    ctx.scale(pulse, pulse);
+    const scale = CONFIG.zoom * (1 + this.beat() * CONFIG.pulseAmount);
+    ctx.scale(scale, scale);
     ctx.rotate(this.fieldAngle);
 
     this.drawWedges(ctx);
