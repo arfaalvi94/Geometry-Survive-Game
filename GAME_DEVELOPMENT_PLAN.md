@@ -1,6 +1,6 @@
-# Orbit — Game Development Plan
+# Spinova — Game Development Plan
 
-A phased, execution-ready plan for building Orbit from the current scaffold to a
+A phased, execution-ready plan for building Spinova from the current scaffold to a
 shippable v1.0. It is written to be worked by **Claude Code**: every phase has
 concrete tasks, measurable acceptance criteria, a verification step, and a
 ready-to-paste prompt.

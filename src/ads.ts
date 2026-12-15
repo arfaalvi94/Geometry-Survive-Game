@@ -24,22 +24,43 @@ export type AdResult = 'rewarded' | 'skipped' | 'unavailable';
 
 export interface RewardedAdProvider {
   readonly name: string;
+  /** Rewarded ad (Continue): only 'rewarded' grants the reward. */
   show(): Promise<AdResult>;
+  /**
+   * Interstitial ad between runs (every `interstitialEvery` finished runs).
+   * The game starts the next run whatever the result, so a missing ad never
+   * blocks play. Google H5: adBreak({ type: 'next', adBreakDone }); Poki:
+   * PokiSDK.commercialBreak(); CrazyGames: SDK.ad.requestAd('midgame', ...).
+   */
+  showInterstitial(): Promise<AdResult>;
 }
 
-/** Simulated rewarded ad: a full-screen card with a countdown and a close button. */
+/** Simulated ads: a full-screen card with a countdown (and, for rewarded ads, a close button). */
 class PlaceholderAd implements RewardedAdProvider {
   readonly name = 'placeholder';
 
   show(): Promise<AdResult> {
+    return this.run(true);
+  }
+
+  showInterstitial(): Promise<AdResult> {
+    return this.run(false);
+  }
+
+  private run(rewarded: boolean): Promise<AdResult> {
     const root = document.getElementById('ad');
     const count = document.getElementById('ad-count');
     const close = document.getElementById('ad-close');
+    const note = document.getElementById('ad-note');
     if (!root || !count || !close) return Promise.resolve('unavailable');
 
     return new Promise((resolve) => {
       let left = CONFIG.adPlaceholderSeconds;
       count.textContent = String(left);
+      // Only the rewarded ad can be closed early (forfeiting the reward).
+      close.hidden = !rewarded;
+      if (note)
+        note.textContent = rewarded ? 'Your continue unlocks when the ad ends.' : 'Your next run starts when the ad ends.';
       root.hidden = false;
 
       const finish = (result: AdResult) => {

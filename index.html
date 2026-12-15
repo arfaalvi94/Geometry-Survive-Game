@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>Orbit</title>
+    <title>Spinova</title>
     <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -92,8 +92,12 @@
       }
       @keyframes pop { from { transform: scale(0.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
       #go-title { font-size: 30px; font-weight: 700; letter-spacing: 0.08em; }
-      #go-time { font-size: 44px; font-weight: 700; line-height: 1; margin-top: 2px; }
-      #go-time small { font-size: 18px; font-weight: 500; color: rgba(232, 236, 255, 0.6); margin-left: 2px; }
+      .stats { display: flex; justify-content: center; margin-top: 2px; }
+      .stat { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+      .stat + .stat { border-left: 1px solid rgba(232, 236, 255, 0.16); }
+      .stat-label { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(232, 236, 255, 0.6); }
+      .stat-value { font-size: 40px; font-weight: 700; line-height: 1; }
+      .stat-value small { font-size: 18px; font-weight: 500; color: rgba(232, 236, 255, 0.6); margin-left: 2px; }
       #go-note { min-height: 1.2em; font-size: 14px; color: rgba(232, 236, 255, 0.7); }
       .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
       .actions button {
@@ -138,18 +142,11 @@
     <canvas id="game"></canvas>
     <div id="overlay">
       <div id="top">
-        <h1 id="title">ORBIT</h1>
+        <h1 id="title">SPINOVA</h1>
         <div id="message"></div>
         <div id="best" class="best"></div>
       </div>
       <div id="modes">
-        <div class="group">
-          <span class="group-label">Shapes<kbd>S</kbd></span>
-          <div class="seg" role="group" aria-label="Shapes">
-            <button type="button" data-shapes="circles">Circles</button>
-            <button type="button" data-shapes="mixed">Mixed</button>
-          </div>
-        </div>
         <div class="group">
           <span class="group-label">Speed<kbd>H</kbd></span>
           <div class="seg" role="group" aria-label="Speed">
@@ -163,7 +160,16 @@
     <div id="gameover" hidden>
       <div class="card" role="dialog" aria-modal="true" aria-labelledby="go-title" tabindex="-1">
         <h2 id="go-title">You drifted</h2>
-        <div id="go-time">0.00<small>s</small></div>
+        <div class="stats">
+          <div class="stat">
+            <span class="stat-label">Time</span>
+            <div id="go-time" class="stat-value">0.00<small>s</small></div>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Shapes</span>
+            <div id="go-shapes" class="stat-value">0</div>
+          </div>
+        </div>
         <div id="go-best" class="best"></div>
         <div id="go-note" aria-live="polite"></div>
         <div class="actions">
@@ -193,7 +199,7 @@
         <div>
           <p>Ad placeholder</p>
           <div id="ad-count">5</div>
-          <p style="opacity: 0.6; font-size: 14px">Your continue unlocks when the ad ends.</p>
+          <p id="ad-note" style="opacity: 0.6; font-size: 14px">Your continue unlocks when the ad ends.</p>
         </div>
       </div>
     </div>

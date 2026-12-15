@@ -10,10 +10,12 @@ export interface WallStep {
   /** Delay before this wall, as a multiple of the current spawn interval
    *  (ignored for a pattern's first wall, which follows the rest pause). */
   spacing: number;
-  /** Desired move of the gap from the previous wall, radians clockwise.
-   *  `null` = anywhere (random). */
+  /** Desired move of the openings from the previous wall, in quarter turns
+   *  clockwise (openings only sit on the 4 diagonals, so 1 = the next
+   *  diagonal). `null` = anywhere (random). */
   shift: number | null;
-  /** 1 = one gap, 2 = two opposite gaps. */
+  /** 1 = let the spawner pick 1-4 evenly spaced gaps (`gapCountWeights`),
+   *  2 = always two opposite gaps. */
   gapCount: 1 | 2;
 }
 
@@ -24,6 +26,13 @@ export interface Pattern {
   weight: number;
   /** Every wall in the pattern shares one shape and rotation. */
   sameShape: boolean;
+  /**
+   * Forced movement: every wall has exactly one opening, each `shift` is
+   * honored exactly (the fairness pass never turns it), and the spawner times
+   * each wall to arrive just as the move becomes possible. The only way
+   * through is to keep sliding the way the pattern goes.
+   */
+  forced?: boolean;
   build(rand: () => number): WallStep[];
 }
 
@@ -38,13 +47,13 @@ export const PATTERNS: Pattern[] = [
     build: () => [{ spacing: 1, shift: null, gapCount: 1 }],
   },
   {
-    // Gap swings back and forth between two positions.
+    // Gap swings back and forth between two neighboring diagonals.
     name: 'zigzag',
     minDifficulty: 0.1,
     weight: 2,
     sameShape: true,
     build: (rand) => {
-      const a = 1.1 * sign(rand);
+      const a = sign(rand);
       return [0, 1, 2, 3].map((i) => ({
         spacing: 0.85,
         shift: i === 0 ? null : i % 2 ? a : -a,
@@ -62,29 +71,70 @@ export const PATTERNS: Pattern[] = [
       [0, 1, 2, 3, 4].map((i) => ({ spacing: 0.4, shift: i === 0 ? null : 0, gapCount: 1 as const })),
   },
   {
-    // The gap walks steadily around the ring; follow it.
+    // The gap walks steadily round the diagonals; follow it.
     name: 'spiral',
     minDifficulty: 0.25,
     weight: 2,
     sameShape: true,
     build: (rand) => {
-      const step = 0.55 * sign(rand);
+      const step = sign(rand);
       return [0, 1, 2, 3, 4, 5].map((i) => ({
-        spacing: 0.5,
+        spacing: 0.8,
         shift: i === 0 ? null : step,
         gapCount: 1 as const,
       }));
     },
   },
   {
-    // Two opposite gaps that rotate: pick a side and commit.
+    // Two opposite gaps (one full diagonal) that turn: pick a side and commit.
     name: 'double',
     minDifficulty: 0.4,
     weight: 2,
     sameShape: true,
     build: (rand) => {
-      const step = 0.5 * sign(rand);
+      const step = sign(rand);
       return [0, 1, 2].map((i) => ({ spacing: 0.9, shift: i === 0 ? null : step, gapCount: 2 as const }));
+    },
+  },
+
+  // --- Forced movement (see `Pattern.forced`). Spacing is deliberately tiny:
+  // the spawner stretches each gap to exactly the slide time, so the player
+  // has to keep moving the whole way. Shapes mix within the pattern.
+  {
+    // One opening that steps a diagonal further every wall: two full laps
+    // clockwise or anticlockwise without stopping.
+    name: 'orbit',
+    minDifficulty: 0.15,
+    weight: 1,
+    sameShape: false,
+    forced: true,
+    build: (rand) => {
+      const dir = sign(rand);
+      return Array.from({ length: 9 }, (_, i) => ({ spacing: 0.1, shift: i === 0 ? null : dir, gapCount: 1 as const }));
+    },
+  },
+  {
+    // The opening jumps to the opposite diagonal every wall: half a circle
+    // each time (either way round).
+    name: 'half-turn',
+    minDifficulty: 0.3,
+    weight: 0.75,
+    sameShape: false,
+    forced: true,
+    build: () =>
+      Array.from({ length: 5 }, (_, i) => ({ spacing: 0.1, shift: i === 0 ? null : 2, gapCount: 1 as const })),
+  },
+  {
+    // The opening sweeps a half circle one way, then back, then again.
+    name: 'pendulum',
+    minDifficulty: 0.3,
+    weight: 0.75,
+    sameShape: false,
+    forced: true,
+    build: (rand) => {
+      const d = sign(rand);
+      const moves = [d, d, -d, -d, d, d];
+      return [null, ...moves].map((shift) => ({ spacing: 0.1, shift, gapCount: 1 as const }));
     },
   },
 ];

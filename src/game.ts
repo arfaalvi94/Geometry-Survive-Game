@@ -27,8 +27,10 @@ function save(key: string, value: string): void {
   }
 }
 
-const bestKey = (m: Mode) => `orbit.best.${m.shapes}.${m.speed}`;
-const modeLabel = (m: Mode) => `${m.shapes === 'circles' ? 'Circles' : 'Mixed'} · ${SPEED_LABELS[m.speed]}`;
+// Keys keep the old ".mixed." segment so best times from before the Shapes
+// option was removed still count.
+const bestKey = (m: Mode) => `orbit.best.mixed.${m.speed}`;
+const modeLabel = (m: Mode) => SPEED_LABELS[m.speed];
 
 /**
  * After a mouse/touch click, drop focus from the button so Space/Enter go back
@@ -51,7 +53,7 @@ export class Game {
   private audio = new AudioEngine();
 
   private state: State = 'menu';
-  private mode: Mode = { shapes: 'mixed', speed: 'normal' };
+  private mode: Mode = { speed: 'normal' };
 
   // Layout (CSS pixels; the canvas is scaled for device pixel ratio).
   private w = 0;
@@ -65,11 +67,20 @@ export class Game {
 
   // Run state.
   private elapsed = 0;
+  /** Walls the dot has made it through this run (continues keep the count). */
+  private shapesCrossed = 0;
+  /** Palette tier (steps every `tierShapes` shapes), the one before it, and
+   *  seconds left in the background crossfade between them. */
+  private tierIx = 0;
+  private prevTierIx = 0;
+  private tierFade = 0;
   private best = 0;
   private fieldAngle = 0;
   private sinceDeath = 0;
   private beatClock = 0; // fallback beat phase when audio is unavailable
   private continuesLeft = 0;
+  /** Finished runs since the last between-runs ad (persisted across reloads). */
+  private runsSinceAd = Number(load('orbit.runsSinceAd') ?? 0) || 0;
   private invuln = 0; // s of invulnerability left after a continue
   private newBest = false; // the run that just ended beat the previous best
   // Field spin direction: target is +1/-1, vel eases toward it (spin reversals).
@@ -99,6 +110,7 @@ export class Game {
   private popup: HTMLElement;
   private popupCard: HTMLElement;
   private goTime: HTMLElement;
+  private goShapes: HTMLElement;
   private goBest: HTMLElement;
   private goNote: HTMLElement;
   private btnContinue: HTMLButtonElement;
@@ -118,6 +130,7 @@ export class Game {
     this.popup = document.getElementById('gameover')!;
     this.popupCard = this.popup.querySelector('.card')!;
     this.goTime = document.getElementById('go-time')!;
+    this.goShapes = document.getElementById('go-shapes')!;
     this.goBest = document.getElementById('go-best')!;
     this.goNote = document.getElementById('go-note')!;
     this.btnContinue = document.getElementById('btn-continue') as HTMLButtonElement;
@@ -128,8 +141,6 @@ export class Game {
     this.input.onStart = () => this.onStartPressed();
     this.input.onContinue = () => void this.continueRun();
     this.input.onBack = () => this.goToMenu();
-    this.input.onToggleShapes = () =>
-      this.setMode({ shapes: this.mode.shapes === 'circles' ? 'mixed' : 'circles' });
     // H cycles Normal -> Hyper -> Super Hyper -> Normal.
     this.input.onToggleSpeed = () =>
       this.setMode({ speed: SPEED_ORDER[(SPEED_ORDER.indexOf(this.mode.speed) + 1) % SPEED_ORDER.length] });
@@ -140,7 +151,7 @@ export class Game {
     // start from the menu; on game over the popup's buttons decide.
     window.addEventListener('pointerdown', () => {
       this.audio.unlock(); // any gesture may unlock audio
-      if (this.state === 'menu') this.start();
+      if (this.state === 'menu') void this.start();
     });
     window.addEventListener('resize', () => this.resize());
 
@@ -154,7 +165,6 @@ export class Game {
     for (const b of this.modeButtons) {
       b.addEventListener('pointerdown', stop);
       b.addEventListener('click', (e) => {
-        if (b.dataset.shapes) this.setMode({ shapes: b.dataset.shapes as Mode['shapes'] });
         if (b.dataset.speed) this.setMode({ speed: b.dataset.speed as Mode['speed'] });
         releaseMouseFocus(e, b);
       });
@@ -174,14 +184,13 @@ export class Game {
   private loadMode(): void {
     try {
       const saved = JSON.parse(load('orbit.mode') ?? 'null') as Partial<Mode> | null;
-      if (saved?.shapes === 'circles' || saved?.shapes === 'mixed') this.mode.shapes = saved.shapes;
       if (saved?.speed && SPEED_ORDER.includes(saved.speed as SpeedMode)) this.mode.speed = saved.speed;
     } catch {
       /* corrupt value: keep defaults */
     }
     // One-time migration: the old single best time becomes Mixed + Normal.
     const legacy = load('orbit.best');
-    const target = bestKey({ shapes: 'mixed', speed: 'normal' });
+    const target = bestKey({ speed: 'normal' });
     if (legacy !== null && load(target) === null) save(target, legacy);
     this.best = this.bestFor(this.mode);
   }
@@ -211,7 +220,7 @@ export class Game {
 
   private syncOverlay(): void {
     for (const b of this.modeButtons) {
-      const on = b.dataset.shapes ? b.dataset.shapes === this.mode.shapes : b.dataset.speed === this.mode.speed;
+      const on = b.dataset.speed === this.mode.speed;
       b.setAttribute('aria-pressed', String(on));
     }
     this.bestEl.textContent = `Best ${this.best.toFixed(2)}s · ${modeLabel(this.mode)}`;
@@ -241,7 +250,7 @@ export class Game {
   /** Space / Enter: start from the menu, or Restart from the game-over popup. */
   private onStartPressed(): void {
     this.audio.unlock(); // any gesture may unlock audio
-    if (this.state === 'menu') this.start();
+    if (this.state === 'menu') void this.start();
     else this.restart();
   }
 
@@ -252,14 +261,20 @@ export class Game {
   }
 
   private restart(): void {
-    if (this.popupReady()) this.start();
+    if (!this.popupReady()) return;
+    this.finishRun();
+    void this.start();
   }
 
   private goToMenu(): void {
     if (!this.popupReady()) return;
+    this.finishRun();
     // Clear the frozen field so the menu shows just the spinning hub.
     this.obstacles.length = 0;
     this.elapsed = 0;
+    this.shapesCrossed = 0;
+    this.tierIx = this.prevTierIx = 0;
+    this.tierFade = 0;
     this.player.reset();
     this.showMenu();
   }
@@ -301,7 +316,7 @@ export class Game {
     this.state = 'menu';
     this.popup.hidden = true;
     this.overlay.style.display = 'flex';
-    this.titleEl.textContent = 'ORBIT';
+    this.titleEl.textContent = 'SPINOVA';
     this.msgEl.innerHTML =
       'Slide with ← / →, A / D, or hold a side of the screen.<br>' +
       'Line up with the gap. Space or tap to begin.';
@@ -311,6 +326,7 @@ export class Game {
   private showPopup(note = ''): void {
     this.overlay.style.display = 'none';
     this.goTime.innerHTML = `${this.elapsed.toFixed(2)}<small>s</small>`;
+    this.goShapes.textContent = String(this.shapesCrossed);
     this.goBest.textContent =
       this.newBest ? `New best! · ${modeLabel(this.mode)}` : `Best ${this.best.toFixed(2)}s · ${modeLabel(this.mode)}`;
     this.goNote.textContent = note;
@@ -321,12 +337,44 @@ export class Game {
     this.popupCard.focus({ preventScroll: true }); // Tab moves into the buttons
   }
 
-  private start(): void {
+  /** A run ended for good (Restart or Main menu from the popup). */
+  private finishRun(): void {
+    this.runsSinceAd++;
+    save('orbit.runsSinceAd', String(this.runsSinceAd));
+  }
+
+  /**
+   * Start the next run. After every `interstitialEvery` finished runs an ad
+   * plays first; the run starts when it ends (or straight away if no ad is
+   * available, so ads never block play).
+   */
+  private async start(): Promise<void> {
+    if (this.runsSinceAd < CONFIG.interstitialEvery) {
+      this.beginRun();
+      return;
+    }
+    this.state = 'ad';
+    this.popup.hidden = true;
+    this.overlay.style.display = 'none';
+    try {
+      await ads.showInterstitial();
+    } catch {
+      /* treat as unavailable: just play */
+    }
+    this.runsSinceAd = 0;
+    save('orbit.runsSinceAd', '0');
+    this.beginRun();
+  }
+
+  private beginRun(): void {
     this.popup.hidden = true;
     this.continuesLeft = CONFIG.continuesPerRun;
     this.invuln = 0;
     this.obstacles.length = 0;
     this.elapsed = 0;
+    this.shapesCrossed = 0;
+    this.tierIx = this.prevTierIx = 0;
+    this.tierFade = 0;
     this.fieldAngle = 0;
     this.flash = this.shake = this.nearGlow = 0;
     this.beatClock = 0;
@@ -367,15 +415,27 @@ export class Game {
   /** Current palette tier and how far (0..1) the crossfade into it has gone. */
   private tier() {
     const tiers = CONFIG.tiers;
-    const ix = Math.floor(this.elapsed / CONFIG.tierSeconds);
-    const blend = ix === 0 ? 1 : clamp((this.elapsed - ix * CONFIG.tierSeconds) / CONFIG.tierBlend, 0, 1);
-    return { cur: tiers[ix % tiers.length], prev: tiers[(ix - 1 + tiers.length) % tiers.length], blend };
+    const blend = 1 - clamp(this.tierFade / CONFIG.tierBlend, 0, 1);
+    return { cur: tiers[this.tierIx % tiers.length], prev: tiers[this.prevTierIx % tiers.length], blend };
+  }
+
+  /** Step the palette every `tierShapes` shapes crossed. Walls already on
+   *  screen take the new tier's colors so none match the new background. */
+  private updateTier(): void {
+    const ix = Math.floor(this.shapesCrossed / CONFIG.tierShapes);
+    if (ix === this.tierIx) return;
+    this.prevTierIx = this.tierIx;
+    this.tierIx = ix;
+    this.tierFade = CONFIG.tierBlend;
+    const walls = this.tier().cur.walls;
+    this.obstacles.forEach((o, i) => (o.color = walls[i % walls.length]));
   }
 
   private update(dt: number): void {
     if (this.flash > 0) this.flash -= dt;
     if (this.shake > 0) this.shake -= dt;
     if (this.nearGlow > 0) this.nearGlow -= dt;
+    if (this.tierFade > 0) this.tierFade -= dt;
     if (this.invuln > 0 && this.state === 'playing') this.invuln -= dt;
 
     if (this.state !== 'playing') {
@@ -415,7 +475,9 @@ export class Game {
     this.obstacles = this.obstacles.filter((o) => !o.dead);
 
     for (const o of this.obstacles) {
+      const wasPassed = o.passed;
       const ev = o.step(this.player.angle, this.player.orbit);
+      if (!wasPassed && o.passed) this.shapesCrossed++;
       if (ev === 'hit') {
         if (this.invuln > 0) continue; // just continued: walls pass through
         this.die();
@@ -426,6 +488,7 @@ export class Game {
         this.audio.sfxNearMiss();
       }
     }
+    this.updateTier();
   }
 
   // --- Rendering ------------------------------------------------------------
@@ -499,15 +562,31 @@ export class Game {
   }
 
   private drawHud(ctx: CanvasRenderingContext2D): void {
+    const big = '600 34px "Chakra Petch", system-ui, sans-serif';
+    const small = '500 14px "Chakra Petch", system-ui, sans-serif';
+    const dim = 'rgba(232, 236, 255, 0.6)';
+    const left = CONFIG.hudLeftInset; // clears the mute button in the top-left corner
+    const right = this.w - 20;
     ctx.textBaseline = 'top';
+
+    // Top-left: time survived and best time.
+    ctx.textAlign = 'left';
+    ctx.fillStyle = CONFIG.colors.text;
+    ctx.font = big;
+    ctx.fillText(this.elapsed.toFixed(2), left, 16);
+    ctx.font = small;
+    ctx.fillStyle = dim;
+    ctx.fillText(`best ${this.best.toFixed(2)}`, left, 56);
+
+    // Top-right: shapes crossed and the current mode.
     ctx.textAlign = 'right';
     ctx.fillStyle = CONFIG.colors.text;
-    ctx.font = '600 34px "Chakra Petch", system-ui, sans-serif';
-    ctx.fillText(this.elapsed.toFixed(2), this.w - 20, 16);
-    ctx.font = '500 14px "Chakra Petch", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(232, 236, 255, 0.6)';
-    ctx.fillText(`best ${this.best.toFixed(2)}`, this.w - 20, 56);
-    ctx.fillText(modeLabel(this.mode), this.w - 20, 76);
+    ctx.font = big;
+    ctx.fillText(String(this.shapesCrossed), right, 16);
+    ctx.font = small;
+    ctx.fillStyle = dim;
+    ctx.fillText('shapes', right, 56);
+    ctx.fillText(modeLabel(this.mode), right, 76);
     ctx.textAlign = 'left';
   }
 

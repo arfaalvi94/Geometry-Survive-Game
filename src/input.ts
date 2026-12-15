@@ -12,7 +12,6 @@ export class Input {
   private pointers = new Map<number, number>();
 
   onStart: (() => void) | null = null;
-  onToggleShapes: (() => void) | null = null;
   onToggleSpeed: (() => void) | null = null;
   onToggleMute: (() => void) | null = null;
   onContinue: (() => void) | null = null;
@@ -61,9 +60,6 @@ export class Input {
       case 'Enter':
         if (down && !e.repeat) this.onStart?.();
         e.preventDefault();
-        break;
-      case 'KeyS':
-        if (down && !e.repeat) this.onToggleShapes?.();
         break;
       case 'KeyH':
         if (down && !e.repeat) this.onToggleSpeed?.();

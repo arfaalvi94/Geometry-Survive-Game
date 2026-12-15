@@ -1,4 +1,4 @@
-# Orbit
+# Spinova
 
 A minimalist twitch-survival game built with vanilla TypeScript + HTML5 Canvas.
 Slide a dot around a hub and slip through the gap in each closing shape.

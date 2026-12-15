@@ -7,7 +7,7 @@ allowed-tools: Read, Glob, Grep, Bash(git log *), Agent, AskUserQuestion
 model: sonnet
 ---
 
-> **Orbit adaptation (read first).** Imported from Claude Code Game Studios (MIT, see `.claude/STUDIO-LICENSE`) without its framework. In this project:
+> **Spinova adaptation (read first).** Imported from Claude Code Game Studios (MIT, see `.claude/STUDIO-LICENSE`) without its framework. In this project:
 > - There is no `project.yaml`, `resolve_config` output, or `.claude/docs/*`. Treat the automation mode as **plan-then-build**: present a plan, and once the user approves it, write files without a separate per-file "May I write?" prompt. Still ask whenever a real design question is open.
 > - Engine: **Web** (vanilla TypeScript + HTML5 Canvas, Vite). No engine specialists — skip any engine-specialist step and note it as not applicable.
 > - Design/vision: `CLAUDE.md` and `GAME_DEVELOPMENT_PLAN.md` stand in for `design/game-brief.md` and `design/gdd/*`. All tuning values live in `src/config.ts` (stands in for `assets/data/` / `data/config.json`).

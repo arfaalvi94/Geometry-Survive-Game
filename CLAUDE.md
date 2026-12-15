@@ -1,10 +1,16 @@
-# Orbit — project guide for Claude Code
+# Spinova — project guide for Claude Code
 
 A minimalist twitch-survival game. A small dot slides around a central hub on a
-fixed ring; shapes spawn at the edge and shrink inward, each with one gap. Line
-the dot up with the gap before the shape reaches your ring, or you die. Survive
-to grow your best time. This is an original take on the "dodge closing walls"
-genre — do **not** reintroduce another game's name, art, or music.
+fixed ring; shapes spawn at the edge and shrink inward, each with one or more
+openings. Line the dot up with an opening before the shape reaches your ring, or
+you die. Survive to grow your best time. This is an original take on the "dodge
+closing walls" genre — do **not** reintroduce another game's name, art, or music.
+
+The game was renamed from **Orbit** to **Spinova** (suggested store listing:
+"Spinova: Shape Rush"). `localStorage` keys keep the `orbit.` prefix on purpose
+so existing best times and settings survive; don't rename them without a
+migration. `orbit` in code (`player.orbit`, the `orbit` pattern) means the
+ring / circling, not the brand.
 
 ## Run it
 
@@ -34,26 +40,56 @@ far from center).
   moved through this step (`prevRadius` → `radius`), so fast walls can't tunnel.
   It also reports a near miss when the wall finishes crossing the ring while the
   dot was within `nearMissPx` of a gap edge.
-- **Fairness**: `Spawner` turns pattern intent into walls and rotates each new
-  wall's gaps by the smallest amount that makes them reachable from anywhere in
+- **Fairness**: `Spawner` turns pattern intent into walls and turns each new
+  wall's gaps by the fewest quarter turns that make them reachable from anywhere in
   the previous wall's gaps (`maxTravel` ≤ slide distance available between the
   previous wall clearing and the next arriving, × `reachMargin`). Timing is
   conservative for polygons: edge midpoints arrive early (1/cos(π/n)), vertices
   clear last. `spawner.stats` counts adjusted/unreachable walls.
-- **Modes**: two axes, Shapes (`circles`/`mixed`) × Speed (`normal`/`hyper`/`superhyper`),
-  each with its own best-time key `orbit.best.<shapes>.<speed>`. The legacy
-  `orbit.best` is migrated to mixed/normal once. Each speed is a `SpeedTuning`
+- **Openings**: openings only ever sit on the field's four diagonals (45°,
+  135°, 225°, 315°, spinning with the field), on every shape. Each pattern
+  opens some of them; the count comes from the speed mode's
+  `gapCountWeights` (Normal 1–3, Hyper and Super Hyper 1–2; two = one full diagonal or
+  two neighbors; the `double` pattern is always one full diagonal). Pattern
+  `shift` is in quarter turns, and the fairness pass turns a layout only by
+  whole quarter turns (0, ±1, 2) so openings stay on the diagonals. The layout
+  is fixed for the whole pattern so a player in any opening can follow it.
+  When the layout changes (e.g. 4 openings → 1), `Spawner.minWait` stretches
+  the pause just enough for a player in any opening to reach the next wall.
+  Wall speed is fixed per pattern (`patternShrink`) so that timing holds as
+  difficulty ramps.
+- **Forced movement** (`Pattern.forced`: `orbit` = keep going clockwise or
+  anticlockwise for two laps, `half-turn` = opposite diagonal every wall,
+  `pendulum` = sweep a half circle and back): one opening per wall, mixed
+  shapes, shifts honored exactly, and each wall timed by `minWait` with the
+  tighter `forcedReachMargin` (0.7) so it arrives just as the move becomes
+  possible. The only way through is to keep sliding the pattern's way.
+  `spawner.stats.forcedMissed` counts forced walls the fairness pass had to
+  turn (should stay 0).
+- **Modes**: one axis, Speed (`normal`/`hyper`/`superhyper`); every run uses
+  mixed shapes (the old Circles option was removed). Best-time key is
+  `orbit.best.mixed.<speed>` (the `mixed` segment is kept so old bests carry
+  over). The legacy `orbit.best` is migrated to mixed/normal once. Each speed is a `SpeedTuning`
   row in `SPEED_MODES`; Super Hyper adds a dot-speed boost (`playerSpeedMul`,
   also used by fairness), a difficulty head start (`difficultyFloor`) and
   eased field spin reversals (`spinFlipEvery`, `spinFlipEase`).
 - **Game over** opens a popup: **Continue** (watch a rewarded ad; up to
   `continuesPerRun` = 3 per run; clears the field, resumes at the same time with
   `continueInvuln` s of invulnerability, dot blinks), **Restart** (Space), and
-  **Main menu** (Esc). Popup actions wait `RESTART_LOCK` after death. Best time
+  **Main menu** (Esc). The popup shows the run's time and shapes crossed. Popup actions wait `RESTART_LOCK` after death. Best time
   counts the whole run including continues. Modes change on the main menu only.
+- **Between-runs ad**: a run counts as finished when the player picks Restart
+  or Main menu. After every `interstitialEvery` (= 3) finished runs, the next
+  run starts only after `ads.showInterstitial()` (not skippable; if no ad is
+  available the run starts anyway). The counter `orbit.runsSinceAd` is
+  persisted. Continues don't count as finished runs.
 - **Audio** is synthesized live (Web Audio, no files). A lookahead scheduler
-  plays kick/bass/hat on the audio clock; the field pulse reads
-  `beatEnvelope()` so visuals hit on the kick. Tempo follows difficulty. Audio
+  plays on the audio clock, on an eighth-note grid: kick on every beat, clap
+  on 2 and 4, hats, pumping offbeat bass and a soft arpeggio over an
+  Am–F–C–G loop, plus an 8-bar lead melody (with a tempo-synced dotted-eighth
+  echo) that enters after a 4-bar intro. The field pulse reads
+  `beatEnvelope()` so visuals hit on the kick. Tempo follows difficulty
+  (`bpmBase` 124 → `bpmMax` 152, plus each speed mode's `bpmBonus`). Audio
   unlocks on the first gesture (browser autoplay policy).
 
 ## File map
@@ -63,12 +99,12 @@ far from center).
 | `src/main.ts` | Boot: grab canvas, create `Game`, start the loop. |
 | `src/game.ts` | State machine (`menu`/`playing`/`dead`), fixed-timestep loop, rendering, juice (shake/flash/glow/palette tiers), HUD, modes UI, best-time persistence, restart lockout. |
 | `src/spawner.ts` | Pattern playback, wall timing, and the **fairness** pass (`maxTravel`, `makeReachable`). |
-| `src/patterns.ts` | Hand-authored wall patterns (single, zigzag, tunnel, spiral, double) and weighted pick by difficulty. |
+| `src/patterns.ts` | Hand-authored wall patterns (single, zigzag, tunnel, spiral, double, and forced-movement orbit, half-turn, pendulum) and weighted pick by difficulty. |
 | `src/obstacle.ts` | One shrinking shape: `update`, swept `step` (hit / near miss), `draw`. |
 | `src/player.ts` | The sliding dot, its trail and near-miss glow. |
 | `src/audio.ts` | Synth-pulse music + SFX (Web Audio), mute persistence, beat envelope. |
 | `src/ads.ts` | Rewarded-ad interface (`RewardedAdProvider`) used by Continue. Ships a **placeholder** provider (countdown card); swap in a real network there. |
-| `src/input.ts` | Keys (←/→, A/D, Space/Enter, S, H, M) and hold-left/right-half touch/mouse steering. |
+| `src/input.ts` | Keys (←/→, A/D, Space/Enter, H, M, C, Esc) and hold-left/right-half touch/mouse steering. |
 | `src/geometry.ts` | Polar math: `polygonEdgeRadius`, `angleInGap`, `distToGaps`, `normalizeAngle`, `mixHex`, `clamp`, `lerp`. |
 | `src/config.ts` | **All tuning** (speeds, sizes, ramp, fairness, juice, audio, palette tiers), shape pools and speed-mode multipliers. Balance here first. |
 
